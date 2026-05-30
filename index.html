@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>GlycemIQ — Diabetic Risk Predictor</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=Sora:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg: #080d1a; --bg2: #0d1526; --bg3: #111d33;
+      --glass: rgba(255,255,255,0.04); --glass-border: rgba(255,255,255,0.08);
+      --teal: #00d4aa; --teal-dim: rgba(0,212,170,0.12); --teal-glow: rgba(0,212,170,0.3);
+      --cyan: #38bdf8; --cyan-dim: rgba(56,189,248,0.1);
+      --red: #f87171; --red-dim: rgba(248,113,113,0.12);
+      --amber: #fbbf24; --amber-dim: rgba(251,191,36,0.12);
+      --text: #e8edf5; --text-muted: #6b7a96; --text-dim: #3d4f6e;
+      --serif: 'DM Serif Display', serif; --mono: 'DM Mono', monospace; --sans: 'Sora', sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: var(--sans); min-height: 100vh; overflow-x: hidden; }
+    body::before {
+      content: ''; position: fixed; inset: 0;
+      background:
+        radial-gradient(ellipse 80% 60% at 10% 0%, rgba(0,212,170,0.07) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 80% at 90% 100%, rgba(56,189,248,0.05) 0%, transparent 60%),
+        radial-gradient(ellipse 40% 40% at 50% 50%, rgba(0,212,170,0.03) 0%, transparent 70%);
+      pointer-events: none; z-index: 0;
+    }
+
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    #screen-login {
+      min-height: 100vh; display: none;
+      align-items: center; justify-content: center;
+      position: relative;
+    }
+    #screen-login.active { display: flex; }
+
+    .grid-bg {
+      position: fixed; inset: 0;
+      background-image: linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+      background-size: 48px 48px; pointer-events: none; z-index: 0;
+    }
+    .login-wrap { position: relative; z-index: 1; width: 100%; max-width: 420px; padding: 1.5rem; }
+    .logo-row { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem; }
+    .logo-mark {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--teal), var(--cyan));
+      display: grid; place-items: center; font-size: 1.1rem;
+      box-shadow: 0 0 24px var(--teal-glow); flex-shrink: 0;
+    }
+    .logo-name {
+      font-family: var(--serif); font-size: 1.4rem;
+      background: linear-gradient(90deg, #fff 0%, var(--teal) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .tagline { font-family: var(--mono); font-size: 0.6rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 2rem; }
+    .login-card {
+      background: rgba(13,21,38,0.85); border: 1px solid var(--glass-border);
+      border-radius: 20px; padding: 2rem; backdrop-filter: blur(24px);
+      position: relative; overflow: hidden;
+    }
+    .login-card::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(0,212,170,0.4), transparent);
+    }
+    .card-title { font-family: var(--serif); font-size: 1.5rem; font-weight: 400; color: #fff; margin-bottom: 0.3rem; }
+    .card-sub { font-size: 0.78rem; color: var(--text-muted); font-weight: 300; margin-bottom: 1rem; line-height: 1.6; }
+
+    /* ── Credential hint ── */
+    .cred-hint {
+      display: flex; gap: 1rem; flex-wrap: wrap;
+      background: rgba(0,212,170,0.06); border: 1px solid rgba(0,212,170,0.2);
+      border-radius: 10px; padding: 0.7rem 1rem; margin-bottom: 1.5rem;
+      font-family: var(--mono); font-size: 0.7rem;
+    }
+    .cred-row { display: flex; align-items: center; gap: 0.45rem; }
+    .cred-k { color: var(--text-dim); letter-spacing: 0.1em; text-transform: uppercase; font-size: 0.58rem; }
+    .cred-v { color: var(--teal); font-weight: 500; letter-spacing: 0.04em; background: rgba(0,212,170,0.1); padding: 0.1rem 0.45rem; border-radius: 5px; }
+
+    .db-pill { display: inline-flex; align-items: center; gap: 0.4rem; font-family: var(--mono); font-size: 0.62rem; color: var(--text-dim); margin-bottom: 1.5rem; }
+    .db-dot-sm { width: 6px; height: 6px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 6px var(--teal); animation: pulse-dot 2s ease-in-out infinite; }
+    .field-group { display: flex; flex-direction: column; gap: 0.9rem; margin-bottom: 1.5rem; }
+    .login-field {
+      background: rgba(255,255,255,0.03); border: 1px solid var(--glass-border);
+      border-radius: 12px; padding: 0.85rem 1.1rem;
+      display: flex; flex-direction: column; gap: 0.35rem;
+      transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+    }
+    .login-field:focus-within {
+      border-color: rgba(0,212,170,0.45);
+      box-shadow: 0 0 0 3px rgba(0,212,170,0.07), 0 0 20px rgba(0,212,170,0.06);
+      background: rgba(0,212,170,0.025);
+    }
+    .login-field label { font-family: var(--mono); font-size: 0.58rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-dim); }
+    .field-row { display: flex; align-items: center; gap: 0.5rem; }
+    .login-field input {
+      flex: 1; border: none; outline: none; background: transparent;
+      font-family: var(--sans); font-size: 0.95rem; font-weight: 500; color: var(--text);
+    }
+    .login-field input::placeholder { color: var(--text-dim); font-weight: 300; }
+    .field-icon { color: var(--text-dim); font-size: 0.9rem; }
+    .eye-btn { background: none; border: none; cursor: pointer; color: var(--text-dim); font-size: 0.85rem; padding: 0; transition: color 0.15s; }
+    .eye-btn:hover { color: var(--teal); }
+    .login-btn {
+      width: 100%; padding: 0.95rem;
+      background: linear-gradient(135deg, var(--teal) 0%, #00b8a0 100%);
+      color: #041a13; border: none; border-radius: 12px;
+      font-family: var(--sans); font-size: 0.95rem; font-weight: 600;
+      cursor: pointer; transition: all 0.2s;
+      display: flex; align-items: center; justify-content: center; gap: 0.6rem;
+      box-shadow: 0 4px 24px rgba(0,212,170,0.25), 0 0 0 1px rgba(0,212,170,0.2);
+    }
+    .login-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 32px rgba(0,212,170,0.35), 0 0 0 1px rgba(0,212,170,0.3); }
+    .login-btn:active { transform: scale(0.98); }
+    .login-btn.loading { pointer-events: none; opacity: 0.8; }
+    .btn-spinner { display: none; width: 16px; height: 16px; border: 2px solid rgba(4,26,19,0.3); border-top-color: #041a13; border-radius: 50%; animation: spin 0.7s linear infinite; }
+    .login-btn.loading .btn-spinner { display: block; }
+    .login-btn.loading .btn-text { display: none; }
+    .login-error {
+      display: none; margin-top: 1rem; padding: 0.75rem 1rem; border-radius: 10px;
+      background: rgba(248,113,113,0.08); border: 1px solid rgba(248,113,113,0.2);
+      color: var(--red); font-size: 0.78rem; font-family: var(--mono);
+    }
+    .login-error.show { display: flex; align-items: center; gap: 0.5rem; animation: shake 0.4s ease; }
+    .login-footer { text-align: center; margin-top: 1.5rem; font-size: 0.7rem; color: var(--text-dim); line-height: 1.7; }
+    .login-footer a { color: var(--teal); text-decoration: none; opacity: 0.7; }
+    .login-footer a:hover { opacity: 1; }
+
+    /* ══════════════════════════════════════
+       MAIN APP SCREEN
+    ══════════════════════════════════════ */
+    #screen-app { display: none; animation: fadeUp 0.4s ease; }
+    #screen-app.active { display: block; }
+
+    .header { position: relative; z-index: 1; padding: 2.5rem 2rem 0; max-width: 1180px; margin: 0 auto; }
+    .header-inner {
+      display: flex; align-items: flex-start; justify-content: space-between;
+      gap: 1.5rem; flex-wrap: wrap; border-bottom: 1px solid var(--glass-border); padding-bottom: 2rem;
+    }
+    .header-logo-row { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.9rem; }
+    .header-logo-mark {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--teal), var(--cyan));
+      display: grid; place-items: center; font-size: 1rem;
+      box-shadow: 0 0 20px var(--teal-glow); flex-shrink: 0;
+    }
+    .header-logo-name {
+      font-family: var(--serif); font-size: 1.35rem;
+      background: linear-gradient(90deg, #fff 0%, var(--teal) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .header-tag {
+      font-family: var(--mono); font-size: 0.62rem; letter-spacing: 0.14em; text-transform: uppercase;
+      color: var(--teal); border: 1px solid rgba(0,212,170,0.25); background: rgba(0,212,170,0.06);
+      padding: 0.2rem 0.6rem; border-radius: 4px; margin-bottom: 0.7rem; display: inline-block;
+    }
+    .header h1 { font-family: var(--serif); font-size: clamp(2rem,4vw,3rem); font-weight: 400; line-height: 1.05; letter-spacing: -0.02em; color: #fff; margin-bottom: 0.5rem; }
+    .header h1 em { font-style: italic; color: var(--teal); }
+    .header p { font-size: 0.85rem; color: var(--text-muted); font-weight: 300; max-width: 500px; line-height: 1.7; }
+    .header-right { display: flex; flex-direction: column; align-items: flex-end; gap: 0.6rem; }
+    .db-badge {
+      display: flex; align-items: center; gap: 0.5rem;
+      background: var(--glass); border: 1px solid var(--glass-border);
+      border-radius: 999px; padding: 0.5rem 1rem;
+      font-family: var(--mono); font-size: 0.7rem; color: var(--text-muted);
+      white-space: nowrap; backdrop-filter: blur(12px);
+    }
+    .db-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 8px var(--teal); animation: pulse-dot 2s ease-in-out infinite; }
+    .db-dot.err { background: var(--red); box-shadow: 0 0 8px var(--red); animation: none; }
+    .logout-btn {
+      padding: 0.4rem 0.9rem; border: 1px solid rgba(248,113,113,0.2);
+      border-radius: 8px; font-family: var(--mono); font-size: 0.65rem;
+      background: rgba(248,113,113,0.06); color: var(--red); cursor: pointer;
+      transition: all 0.15s; display: flex; align-items: center; gap: 0.35rem;
+    }
+    .logout-btn:hover { background: rgba(248,113,113,0.14); border-color: rgba(248,113,113,0.4); }
+
+    .tabs-wrap { max-width: 1180px; margin: 0 auto; padding: 0 2rem; position: relative; z-index: 1; }
+    .tabs { display: flex; gap: 0.25rem; padding: 1.5rem 0 0; }
+    .tab {
+      padding: 0.6rem 1.4rem; font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.08em;
+      text-transform: uppercase; cursor: pointer; border: 1px solid transparent;
+      background: none; color: var(--text-dim); border-radius: 8px 8px 0 0;
+      transition: all 0.2s; display: flex; align-items: center; gap: 0.5rem;
+    }
+    .tab:hover:not(.active) { color: var(--text-muted); background: var(--glass); }
+    .tab.active { color: var(--teal); background: var(--glass); border-color: var(--glass-border); border-bottom-color: var(--bg2); }
+    .tab-bar-line { border-bottom: 1px solid var(--glass-border); margin: 0 2rem; max-width: calc(1180px - 4rem); }
+
+    .main { max-width: 1180px; margin: 0 auto; padding: 2rem 2rem 6rem; position: relative; z-index: 1; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; animation: fadeUp 0.35s ease both; }
+
+    .glass-card { background: var(--glass); border: 1px solid var(--glass-border); border-radius: 16px; backdrop-filter: blur(20px); padding: 1.75rem; }
+
+    .section-label {
+      font-family: var(--mono); font-size: 0.6rem; letter-spacing: 0.16em; text-transform: uppercase;
+      color: var(--text-dim); margin-bottom: 1.25rem; display: flex; align-items: center; gap: 0.75rem;
+    }
+    .section-label::before { content: ''; width: 20px; height: 1px; background: var(--teal); opacity: 0.5; }
+    .section-label::after { content: ''; flex: 1; height: 1px; background: var(--glass-border); }
+
+    .form-wrap { max-width: 820px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.85rem; margin-bottom: 1.75rem; }
+    @media(max-width:580px) { .form-grid { grid-template-columns: 1fr; } }
+    .field {
+      background: var(--bg3); border: 1px solid var(--glass-border); border-radius: 12px;
+      padding: 1rem 1.25rem; transition: border-color 0.2s, box-shadow 0.2s, background 0.2s; position: relative;
+    }
+    .field:focus-within { border-color: rgba(0,212,170,0.4); box-shadow: 0 0 0 3px rgba(0,212,170,0.06), 0 0 20px rgba(0,212,170,0.05); background: rgba(0,212,170,0.02); }
+    .field label { display: block; font-size: 0.65rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-dim); margin-bottom: 0.5rem; font-family: var(--mono); }
+    .field input, .field select { width: 100%; border: none; outline: none; background: transparent; font-family: var(--sans); font-size: 1rem; font-weight: 500; color: var(--text); appearance: none; }
+    .field input::placeholder { color: var(--text-dim); font-weight: 300; }
+    .field select option { background: var(--bg2); }
+    .field .unit { position: absolute; right: 1.25rem; top: 50%; transform: translateY(6px); font-family: var(--mono); font-size: 0.65rem; color: var(--text-dim); }
+    .range-wrap { display: flex; align-items: center; gap: 0.75rem; }
+    .range-wrap input[type=range] { flex: 1; -webkit-appearance: none; appearance: none; height: 3px; border-radius: 99px; background: var(--bg2); cursor: pointer; }
+    .range-wrap input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--teal); border: 2px solid var(--bg); box-shadow: 0 0 10px var(--teal-glow); }
+    .range-val { font-family: var(--mono); font-size: 1rem; font-weight: 500; color: var(--teal); min-width: 2.5rem; text-align: right; }
+
+    .btn-row { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+    .predict-btn {
+      flex: 1; min-width: 160px; padding: 1rem 2rem;
+      background: linear-gradient(135deg, var(--teal) 0%, #00b8a0 100%);
+      color: #041a13; border: none; border-radius: 12px;
+      font-family: var(--sans); font-size: 0.95rem; font-weight: 600; cursor: pointer;
+      transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 0.6rem;
+      box-shadow: 0 4px 24px rgba(0,212,170,0.25), 0 0 0 1px rgba(0,212,170,0.2);
+    }
+    .predict-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 32px rgba(0,212,170,0.35), 0 0 0 1px rgba(0,212,170,0.3); }
+    .predict-btn:active { transform: scale(0.98); }
+    .save-btn {
+      padding: 1rem 1.5rem; background: transparent; color: var(--teal);
+      border: 1px solid rgba(0,212,170,0.3); border-radius: 12px;
+      font-family: var(--sans); font-size: 0.9rem; font-weight: 500; cursor: pointer;
+      transition: all 0.2s; display: flex; align-items: center; gap: 0.5rem; white-space: nowrap;
+    }
+    .save-btn:hover { background: var(--teal-dim); border-color: rgba(0,212,170,0.5); }
+    .save-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+    .save-btn.saved { background: var(--teal-dim); border-color: var(--teal); }
+
+    .result { margin-top: 1.75rem; border-radius: 16px; padding: 1.75rem; display: none; animation: slideUp 0.45s cubic-bezier(0.16,1,0.3,1) both; border: 1px solid; position: relative; overflow: hidden; }
+    .result::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; }
+    .result.show { display: block; }
+    .result.positive { background: rgba(248,113,113,0.05); border-color: rgba(248,113,113,0.2); }
+    .result.positive::before { background: linear-gradient(90deg, transparent, var(--red), transparent); }
+    .result.negative { background: rgba(0,212,170,0.05); border-color: rgba(0,212,170,0.2); }
+    .result.negative::before { background: linear-gradient(90deg, transparent, var(--teal), transparent); }
+    .result.borderline { background: rgba(251,191,36,0.05); border-color: rgba(251,191,36,0.2); }
+    .result.borderline::before { background: linear-gradient(90deg, transparent, var(--amber), transparent); }
+    .result-header { display: flex; align-items: flex-start; gap: 1.25rem; margin-bottom: 1.5rem; }
+    .result-icon { width: 56px; height: 56px; border-radius: 14px; display: grid; place-items: center; flex-shrink: 0; font-size: 1.6rem; }
+    .positive .result-icon { background: rgba(248,113,113,0.15); box-shadow: 0 0 20px rgba(248,113,113,0.15); }
+    .negative .result-icon { background: rgba(0,212,170,0.12); box-shadow: 0 0 20px rgba(0,212,170,0.15); }
+    .borderline .result-icon { background: rgba(251,191,36,0.12); box-shadow: 0 0 20px rgba(251,191,36,0.15); }
+    .result-verdict { font-family: var(--serif); font-size: 1.75rem; line-height: 1.1; font-weight: 400; }
+    .positive .result-verdict { color: var(--red); }
+    .negative .result-verdict { color: var(--teal); }
+    .borderline .result-verdict { color: var(--amber); }
+    .result-sub { font-size: 0.8rem; color: var(--text-muted); margin-top: 0.35rem; line-height: 1.6; font-weight: 300; }
+    .risk-bar-wrap { margin: 1.25rem 0; }
+    .risk-bar-label { display: flex; justify-content: space-between; font-size: 0.68rem; color: var(--text-dim); margin-bottom: 0.5rem; font-family: var(--mono); }
+    .risk-bar-label span:last-child { color: var(--text-muted); font-size: 0.8rem; }
+    .risk-bar-track { height: 6px; background: rgba(255,255,255,0.06); border-radius: 99px; overflow: hidden; }
+    .risk-bar-fill { height: 100%; border-radius: 99px; transition: width 1.2s cubic-bezier(0.16,1,0.3,1); width: 0%; }
+    .positive .risk-bar-fill { background: linear-gradient(90deg, var(--amber), var(--red)); }
+    .negative .risk-bar-fill { background: linear-gradient(90deg, #00b8a0, var(--teal)); }
+    .borderline .risk-bar-fill { background: linear-gradient(90deg, #f0c040, var(--amber)); }
+    .factors { margin-top: 1.25rem; }
+    .factors-title { font-family: var(--mono); font-size: 0.6rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 0.75rem; }
+    .factor-list { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+    @media(max-width:580px) { .factor-list { grid-template-columns: 1fr; } }
+    .factor-item { display: flex; align-items: center; gap: 0.5rem; font-size: 0.78rem; color: var(--text-muted); padding: 0.5rem 0.75rem; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.05); border-radius: 8px; }
+    .factor-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+    .factor-high { background: var(--red); box-shadow: 0 0 6px rgba(248,113,113,0.5); }
+    .factor-med  { background: var(--amber); box-shadow: 0 0 6px rgba(251,191,36,0.4); }
+    .factor-low  { background: var(--teal); box-shadow: 0 0 6px var(--teal-glow); }
+
+    .upload-card { margin-bottom: 1.5rem; }
+    .drop-zone { border: 1px dashed rgba(0,212,170,0.2); border-radius: 14px; padding: 3rem 2rem; text-align: center; cursor: pointer; transition: all 0.2s; background: rgba(0,212,170,0.02); position: relative; }
+    .drop-zone:hover, .drop-zone.dragover { border-color: rgba(0,212,170,0.5); background: rgba(0,212,170,0.05); }
+    .drop-zone-icon { width: 56px; height: 56px; border-radius: 14px; background: rgba(0,212,170,0.1); border: 1px solid rgba(0,212,170,0.15); display: grid; place-items: center; margin: 0 auto 1.25rem; }
+    .drop-zone p { font-size: 0.85rem; color: var(--text-muted); line-height: 1.7; font-weight: 300; }
+    .drop-zone strong { color: var(--teal); font-weight: 500; }
+    #csv-input { display: none; }
+    .file-chosen { margin-top: 0.75rem; font-family: var(--mono); font-size: 0.72rem; color: var(--teal); background: var(--teal-dim); border: 1px solid rgba(0,212,170,0.2); border-radius: 6px; padding: 0.35rem 0.75rem; display: none; width: fit-content; margin: 0.75rem auto 0; }
+    .col-hint { margin-top: 1.25rem; padding: 1rem 1.25rem; background: rgba(251,191,36,0.05); border: 1px solid rgba(251,191,36,0.15); border-radius: 10px; font-size: 0.76rem; color: var(--text-muted); line-height: 1.8; }
+    .col-hint strong { display: block; margin-bottom: 0.3rem; color: var(--text); font-weight: 500; }
+    .col-hint code { font-family: var(--mono); font-size: 0.68rem; background: rgba(251,191,36,0.1); color: var(--amber); padding: 0.1rem 0.4rem; border-radius: 4px; }
+    .csv-btn { margin-top: 1.25rem; width: 100%; padding: 0.95rem 2rem; background: linear-gradient(135deg, var(--teal), #00b8a0); color: #041a13; border: none; border-radius: 12px; font-family: var(--sans); font-size: 0.95rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 0.6rem; transition: all 0.2s; box-shadow: 0 4px 20px rgba(0,212,170,0.2); }
+    .csv-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+    .csv-btn:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 8px 28px rgba(0,212,170,0.3); }
+
+    .summary-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.85rem; margin-bottom: 1.5rem; animation: fadeUp 0.35s ease both; }
+    .sum-card { background: var(--glass); border: 1px solid var(--glass-border); border-radius: 12px; padding: 1rem 1.25rem; }
+    .sum-card .sl { font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-dim); margin-bottom: 0.4rem; font-family: var(--mono); }
+    .sum-card .sv { font-family: var(--mono); font-size: 1.6rem; font-weight: 500; }
+    .sv.g { color: var(--teal); } .sv.r { color: var(--red); } .sv.a { color: var(--amber); } .sv.b { color: var(--cyan); }
+
+    .table-wrap { background: var(--glass); border: 1px solid var(--glass-border); border-radius: 16px; overflow: hidden; animation: fadeUp 0.4s 0.05s ease both; backdrop-filter: blur(20px); }
+    .table-toolbar { display: flex; align-items: center; gap: 0.75rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--glass-border); flex-wrap: wrap; background: rgba(255,255,255,0.02); }
+    .table-toolbar h3 { font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-dim); flex: 1; }
+    .filter-btns { display: flex; gap: 0.3rem; }
+    .filt { padding: 0.28rem 0.7rem; border-radius: 6px; border: 1px solid var(--glass-border); font-size: 0.66rem; font-family: var(--mono); cursor: pointer; background: transparent; color: var(--text-dim); transition: all 0.15s; }
+    .filt.active { background: var(--teal-dim); color: var(--teal); border-color: rgba(0,212,170,0.3); }
+    .filt:hover:not(.active) { color: var(--text-muted); border-color: rgba(255,255,255,0.12); }
+    .search-box { padding: 0.35rem 0.75rem; border: 1px solid var(--glass-border); border-radius: 8px; font-family: var(--sans); font-size: 0.78rem; background: rgba(255,255,255,0.03); color: var(--text); outline: none; width: 150px; transition: border-color 0.15s; }
+    .search-box:focus { border-color: rgba(0,212,170,0.3); }
+    .search-box::placeholder { color: var(--text-dim); }
+    .tbl-scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    thead th { padding: 0.65rem 1rem; text-align: left; font-family: var(--mono); font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-dim); background: rgba(255,255,255,0.02); border-bottom: 1px solid var(--glass-border); white-space: nowrap; }
+    tbody tr { border-bottom: 1px solid rgba(255,255,255,0.04); transition: background 0.15s; }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: rgba(0,212,170,0.03); }
+    tbody td { padding: 0.7rem 1rem; color: var(--text); white-space: nowrap; }
+    tbody td.num { font-family: var(--mono); font-size: 0.75rem; color: var(--text-muted); }
+    .badge-diab { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem; border-radius: 6px; font-family: var(--mono); font-size: 0.65rem; font-weight: 500; border: 1px solid; }
+    .badge-diab.pos { background: var(--red-dim); color: var(--red); border-color: rgba(248,113,113,0.2); }
+    .badge-diab.neg { background: var(--teal-dim); color: var(--teal); border-color: rgba(0,212,170,0.2); }
+    .badge-diab.brd { background: var(--amber-dim); color: var(--amber); border-color: rgba(251,191,36,0.2); }
+    .mini-bar { display: flex; align-items: center; gap: 0.5rem; }
+    .mini-track { width: 50px; height: 4px; background: rgba(255,255,255,0.06); border-radius: 99px; overflow: hidden; }
+    .mini-fill { height: 100%; border-radius: 99px; }
+    .mini-fill.pos { background: var(--red); } .mini-fill.neg { background: var(--teal); } .mini-fill.brd { background: var(--amber); }
+    .export-btn { padding: 0.35rem 0.85rem; border: 1px solid var(--glass-border); border-radius: 7px; font-family: var(--mono); font-size: 0.66rem; background: transparent; color: var(--text-dim); cursor: pointer; transition: all 0.15s; }
+    .export-btn:hover { border-color: rgba(0,212,170,0.3); color: var(--teal); }
+    .empty-state { text-align: center; padding: 5rem 2rem; color: var(--text-dim); font-size: 0.82rem; }
+    .empty-state .empty-icon { width: 64px; height: 64px; border-radius: 16px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); display: grid; place-items: center; margin: 0 auto 1.25rem; font-size: 1.5rem; }
+
+    .admin-panel { animation: fadeUp 0.3s ease both; }
+    .admin-topbar { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+    .admin-topbar h2 { font-family: var(--serif); font-size: 1.5rem; flex: 1; font-weight: 400; color: #fff; }
+    .admin-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.75rem; margin-bottom: 1.5rem; }
+    .astat { background: var(--glass); border: 1px solid var(--glass-border); border-radius: 12px; padding: 1rem 1.1rem; transition: border-color 0.2s; }
+    .astat:hover { border-color: rgba(0,212,170,0.2); }
+    .astat .al { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-dim); font-family: var(--mono); margin-bottom: 0.35rem; }
+    .astat .av { font-family: var(--mono); font-size: 1.4rem; font-weight: 500; }
+    .av.g{color:var(--teal);} .av.r{color:var(--red);} .av.a{color:var(--amber);} .av.b{color:var(--cyan);}
+    .refresh-btn { padding: 0.45rem 0.9rem; border: 1px solid var(--glass-border); border-radius: 8px; font-family: var(--mono); font-size: 0.66rem; background: transparent; color: var(--text-dim); cursor: pointer; display: flex; align-items: center; gap: 0.35rem; transition: all 0.15s; }
+    .refresh-btn:hover { border-color: rgba(0,212,170,0.3); color: var(--teal); }
+    .del-btn { padding: 0.22rem 0.55rem; border: 1px solid rgba(248,113,113,0.2); border-radius: 6px; font-size: 0.62rem; font-family: var(--mono); background: rgba(248,113,113,0.06); color: var(--red); cursor: pointer; transition: all 0.15s; }
+    .del-btn:hover { background: rgba(248,113,113,0.15); border-color: rgba(248,113,113,0.4); }
+    .loading-row td { text-align: center; padding: 3rem; color: var(--text-dim); font-family: var(--mono); font-size: 0.75rem; }
+    .spin { display: inline-block; animation: spin 0.8s linear infinite; }
+
+    .toast { position: fixed; bottom: 2rem; right: 2rem; background: var(--bg3); color: var(--text); border: 1px solid var(--glass-border); padding: 0.8rem 1.25rem; border-radius: 12px; font-size: 0.8rem; font-family: var(--mono); transform: translateY(80px); opacity: 0; transition: all 0.35s cubic-bezier(0.16,1,0.3,1); z-index: 999; max-width: 300px; backdrop-filter: blur(20px); }
+    .toast.show { transform: translateY(0); opacity: 1; }
+    .toast.success { border-color: rgba(0,212,170,0.4); color: var(--teal); }
+    .toast.error   { border-color: rgba(248,113,113,0.4); color: var(--red); }
+
+    .disclaimer { margin-top: 2rem; padding: 1rem 1.25rem; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.05); border-radius: 10px; font-size: 0.72rem; color: var(--text-dim); line-height: 1.7; display: flex; gap: 0.75rem; align-items: flex-start; }
+    .disclaimer strong { color: var(--text-muted); }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(0,212,170,0.3); }
+
+    @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:0.4} }
+    @keyframes spin { to{transform:rotate(360deg)} }
+    @keyframes shake { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-5px)} 40%,80%{transform:translateX(5px)} }
+    @keyframes fadeUp { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:none} }
+    @keyframes slideUp { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:none} }
+  </style>
+</head>
+<body>
+
+<div class="grid-bg"></div>
+
+<!-- LOGIN SCREEN -->
+<div id="screen-login" class="screen active">
+  <div class="login-wrap">
+    <div class="logo-row">
+      <div class="logo-mark">⬡</div>
+      <span class="logo-name">GlycemIQ</span>
+    </div>
+    <div class="tagline">Admin Portal · Secure Access</div>
+
+    <div class="login-card">
+      <div id="login-form-area">
+        <div class="card-title">Welcome back</div>
+        <div class="card-sub">Sign in to access the live patient database and admin controls.</div>
+
+        <!-- Credential hint -->
+        <div class="cred-hint">
+          <div class="cred-row">
+            <span class="cred-k">Username</span>
+            <span class="cred-v">admin</span>
+          </div>
+          <div class="cred-row">
+            <span class="cred-k">Password</span>
+            <span class="cred-v">admin123</span>
+          </div>
+        </div>
+
+        <div class="db-pill">
+          <div class="db-dot-sm"></div>
+          connected
+        </div>
+        <div class="field-group">
+          <div class="login-field">
+            <label>Admin Email</label>
+            <div class="field-row">
+              <div class="field-icon">✉</div>
+              <input type="text" id="email-input" placeholder="admin" autocomplete="username"/>
+            </div>
+          </div>
+          <div class="login-field">
+            <label>Password</label>
+            <div class="field-row">
+              <div class="field-icon">🔒</div>
+              <input type="password" id="pw-input" placeholder="••••••••••"
+                     autocomplete="current-password"
+                     onkeydown="if(event.key==='Enter') doLogin()"/>
+              <button class="eye-btn" id="eye-btn" onclick="togglePw()">👁</button>
+            </div>
+          </div>
+        </div>
+        <button class="login-btn" id="login-btn" onclick="doLogin()">
+          <div class="btn-spinner"></div>
+          <span class="btn-text">Sign in to Admin</span>
+        </button>
+        <div class="login-error" id="login-error">
+          <span>⚠</span><span id="error-text">Invalid credentials.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="login-footer">
+      Protected by end-to-end encryption &nbsp;·&nbsp;
+      <a href="#">Privacy Policy</a> &nbsp;·&nbsp; <a href="#">Terms</a><br>
+      GlycemIQ Clinical Screening Tool v2.0 · For authorised personnel only
+    </div>
+  </div>
+</div>
+
+<!-- MAIN APP SCREEN -->
+<div id="screen-app" class="screen">
+
+  <div class="header">
+    <div class="header-inner">
+      <div>
+        <div class="header-logo-row">
+          <div class="header-logo-mark">⬡</div>
+          <span class="header-logo-name">GlycemIQ</span>
+        </div>
+        <div class="header-tag">Clinical Screening Tool · v2.0</div>
+        <h1>Diabetes <em>Diagnosis</em> Assistant</h1>
+        <p>Assess patients manually, upload a CSV for bulk analysis, or open the Admin panel to view &amp; manage the live Supabase database with per-patient predictions.</p>
+      </div>
+      <div class="header-right">
+        <div class="db-badge" id="db-badge">
+          <div class="db-dot" id="db-dot"></div>
+          <span id="db-status">Checking DB…</span>
+        </div>
+        <button class="logout-btn" onclick="doLogout()">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          Sign out · <span id="logged-in-email" style="opacity:0.7"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="tabs-wrap">
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('manual',this)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+        Manual Entry
+      </button>
+      <button class="tab" onclick="switchTab('csv',this)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        CSV Upload
+      </button>
+      <button class="tab" onclick="switchTab('admin',this)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+        DB
+      </button>
+    </div>
+  </div>
+  <div class="tab-bar-line"></div>
+
+  <div class="main">
+
+    <!-- MANUAL TAB -->
+    <div class="tab-panel active" id="tab-manual">
+      <div class="form-wrap">
+        <div class="section-label">Patient Information</div>
+        <div class="form-grid">
+          <div class="field">
+            <label>Age (years)</label>
+            <div class="range-wrap">
+              <input type="range" id="age" min="1" max="100" value="35" oninput="document.getElementById('age-val').textContent=this.value">
+              <span class="range-val" id="age-val">35</span>
+            </div>
+          </div>
+          <div class="field">
+            <label>BMI (kg/m²)</label>
+            <input type="number" id="bmi" placeholder="e.g. 26.5" min="10" max="60" step="0.1"/>
+            <span class="unit">kg/m²</span>
+          </div>
+          <div class="field">
+            <label>Fasting Blood Glucose</label>
+            <input type="number" id="glucose" placeholder="e.g. 110" min="50" max="400"/>
+            <span class="unit">mg/dL</span>
+          </div>
+          <div class="field">
+            <label>HbA1c (%)</label>
+            <input type="number" id="hba1c" placeholder="e.g. 5.8" min="3" max="15" step="0.1"/>
+            <span class="unit">%</span>
+          </div>
+          <div class="field">
+            <label>Systolic Blood Pressure</label>
+            <input type="number" id="bp" placeholder="e.g. 120" min="60" max="220"/>
+            <span class="unit">mmHg</span>
+          </div>
+          <div class="field">
+            <label>Family History of Diabetes</label>
+            <select id="family">
+              <option value="0">No family history</option>
+              <option value="1">Yes — one parent</option>
+              <option value="2">Yes — both parents</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Physical Activity Level</label>
+            <select id="activity">
+              <option value="active">Active (≥150 min/week)</option>
+              <option value="moderate">Moderate</option>
+              <option value="sedentary">Sedentary</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Insulin Resistance Signs</label>
+            <select id="insulin">
+              <option value="0">None observed</option>
+              <option value="1">Mild (Acanthosis etc.)</option>
+              <option value="2">Significant</option>
+            </select>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="predict-btn" onclick="predict()">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            Assess Risk
+          </button>
+          <button class="save-btn" id="save-btn" onclick="saveToDB()" disabled>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            Save to DB
+          </button>
+        </div>
+        <div class="result" id="result">
+          <div class="result-header">
+            <div class="result-icon" id="result-icon">🩺</div>
+            <div>
+              <div class="result-verdict" id="result-verdict">—</div>
+              <div class="result-sub" id="result-sub">—</div>
+            </div>
+          </div>
+          <div class="risk-bar-wrap">
+            <div class="risk-bar-label"><span>Risk Score</span><span id="risk-pct">—</span></div>
+            <div class="risk-bar-track"><div class="risk-bar-fill" id="risk-fill"></div></div>
+          </div>
+          <div class="factors">
+            <div class="factors-title">Key Contributing Factors</div>
+            <div class="factor-list" id="factor-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CSV TAB -->
+    <div class="tab-panel" id="tab-csv">
+      <div class="glass-card upload-card">
+        <div class="section-label">Upload Patient CSV</div>
+        <div class="drop-zone" id="drop-zone"
+             onclick="document.getElementById('csv-input').click()"
+             ondragover="dzOver(event)" ondragleave="dzLeave()" ondrop="dzDrop(event)">
+          <div class="drop-zone-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" color="var(--teal)">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+          </div>
+          <p>Drag &amp; drop your CSV here<br>or <strong>click to browse</strong></p>
+          <div class="file-chosen" id="file-chosen"></div>
+        </div>
+        <input type="file" id="csv-input" accept=".csv" onchange="onCsvSelect(event)"/>
+        <div class="col-hint">
+          <strong>Accepted column names (case-insensitive, any order)</strong>
+          <code>age</code> &nbsp;<code>bmi</code> &nbsp;<code>glucose</code> &nbsp;<code>hba1c</code> &nbsp;<code>bp</code> &nbsp;<code>familyhistory</code> (0/1/2) &nbsp;<code>activity</code> &nbsp;<code>insulin</code> (0/1/2)<br>
+          <span style="opacity:0.6">Only <code>glucose</code> + <code>hba1c</code> are required.</span>
+        </div>
+        <button class="csv-btn" id="csv-btn" onclick="processCSV()" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          Analyse All Patients
+        </button>
+      </div>
+      <div class="summary-bar" id="summary-bar" style="display:none">
+        <div class="sum-card"><div class="sl">Total</div><div class="sv b" id="s-total">0</div></div>
+        <div class="sum-card"><div class="sl">Likely Diabetic</div><div class="sv r" id="s-pos">0</div></div>
+        <div class="sum-card"><div class="sl">Pre-Diabetic</div><div class="sv a" id="s-brd">0</div></div>
+        <div class="sum-card"><div class="sl">Not Diabetic</div><div class="sv g" id="s-neg">0</div></div>
+        <div class="sum-card"><div class="sl">Avg Risk Score</div><div class="sv b" id="s-avg">0</div></div>
+      </div>
+      <div class="table-wrap" id="table-wrap" style="display:none">
+        <div class="table-toolbar">
+          <h3 id="tbl-title">Results</h3>
+          <div class="filter-btns">
+            <button class="filt active" onclick="setFilter('all',this)">All</button>
+            <button class="filt" onclick="setFilter('positive',this)">Diabetic</button>
+            <button class="filt" onclick="setFilter('borderline',this)">Pre-Diabetic</button>
+            <button class="filt" onclick="setFilter('negative',this)">Normal</button>
+          </div>
+          <input class="search-box" id="search-box" placeholder="Search patients…" oninput="renderTable()"/>
+          <button class="export-btn" onclick="exportCSV()">↓ Export CSV</button>
+        </div>
+        <div class="tbl-scroll">
+          <table>
+            <thead><tr><th>#</th><th>Glucose</th><th>HbA1c</th><th>BMI</th><th>Age</th><th>BP</th><th>Risk Score</th><th>Verdict</th></tr></thead>
+            <tbody id="tbl-body"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="empty-state" id="csv-empty">
+        <div class="empty-icon">📋</div>
+        <div style="color:var(--text-muted);margin-bottom:0.4rem">No data yet</div>
+        <div>Upload a CSV file to see patient results here.</div>
+      </div>
+    </div>
+
+    <!-- ADMIN TAB -->
+    <div class="tab-panel" id="tab-admin">
+      <div class="admin-panel">
+        <div class="admin-topbar">
+          <h2>Live Patient Database</h2>
+          <button class="refresh-btn" onclick="loadAdminData()">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            Refresh
+          </button>
+        </div>
+        <div class="admin-stats">
+          <div class="astat"><div class="al">Total Patients</div><div class="av b" id="as-total">—</div></div>
+          <div class="astat"><div class="al">Likely Diabetic</div><div class="av r" id="as-pos">—</div></div>
+          <div class="astat"><div class="al">Pre-Diabetic</div><div class="av a" id="as-brd">—</div></div>
+          <div class="astat"><div class="al">Not Diabetic</div><div class="av g" id="as-neg">—</div></div>
+          <div class="astat"><div class="al">Avg Risk Score</div><div class="av b" id="as-avg">—</div></div>
+        </div>
+        <div class="table-wrap">
+          <div class="table-toolbar">
+            <h3 id="admin-tbl-title">Patients from Supabase</h3>
+            <div class="filter-btns">
+              <button class="filt active" onclick="setAdminFilter('all',this)">All</button>
+              <button class="filt" onclick="setAdminFilter('positive',this)">Diabetic</button>
+              <button class="filt" onclick="setAdminFilter('borderline',this)">Pre-Diabetic</button>
+              <button class="filt" onclick="setAdminFilter('negative',this)">Normal</button>
+            </div>
+            <input class="search-box" id="admin-search" placeholder="Search…" oninput="renderAdminTable()"/>
+            <button class="export-btn" onclick="exportAdminCSV()">↓ Export</button>
+          </div>
+          <div class="tbl-scroll">
+            <table>
+              <thead>
+                <tr><th>ID</th><th>Age</th><th>BMI</th><th>Glucose</th><th>HbA1c</th><th>BP</th><th>Family</th><th>Activity</th><th>Insulin</th><th>Risk</th><th>Prediction</th><th>Added</th><th></th></tr>
+              </thead>
+              <tbody id="admin-tbl-body">
+                <tr class="loading-row"><td colspan="13"><span class="spin">⟳</span> Loading…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="disclaimer">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--text-dim)" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      <span><strong>Medical Disclaimer:</strong> This tool uses a simplified rule-based model for educational purposes only. It does not replace clinical diagnosis, laboratory testing, or the judgment of a qualified healthcare professional. Always consult a doctor for proper medical evaluation.</span>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const VALID_EMAIL = 'admin';
+const VALID_PW    = 'admin123';
+
+let pwVisible = false;
+
+function togglePw() {
+  pwVisible = !pwVisible;
+  document.getElementById('pw-input').type = pwVisible ? 'text' : 'password';
+  document.getElementById('eye-btn').textContent = pwVisible ? '🙈' : '👁';
+}
+function showLoginError(msg) {
+  const e = document.getElementById('login-error');
+  document.getElementById('error-text').textContent = msg;
+  e.className = 'login-error';
+  setTimeout(() => { e.className = 'login-error show'; }, 10);
+}
+function hideLoginError() { document.getElementById('login-error').className = 'login-error'; }
+
+function doLogin() {
+  hideLoginError();
+  const email = document.getElementById('email-input').value.trim();
+  const pw    = document.getElementById('pw-input').value;
+  if (!email) { showLoginError('Please enter your admin username.'); return; }
+  if (!pw)    { showLoginError('Please enter your password.'); return; }
+
+  const btn = document.getElementById('login-btn');
+  btn.classList.add('loading');
+
+  setTimeout(() => {
+    btn.classList.remove('loading');
+    if (email === VALID_EMAIL && pw === VALID_PW) {
+      document.getElementById('logged-in-email').textContent = email;
+      document.getElementById('screen-login').classList.remove('active');
+      document.getElementById('screen-app').classList.add('active');
+      checkHealth();
+    } else {
+      showLoginError('Invalid credentials. Please check your username and password.');
+      document.getElementById('pw-input').value = '';
+      document.getElementById('pw-input').focus();
+    }
+  }, 1600);
+}
+
+function doLogout() {
+  document.getElementById('screen-app').classList.remove('active');
+  document.getElementById('screen-login').classList.add('active');
+  document.getElementById('email-input').value = '';
+  document.getElementById('pw-input').value = '';
+  hideLoginError();
+}
+
+function scorePatient(row) {
+  const glucose  = parseFloat(row.glucose)  || 0;
+  const hba1c    = parseFloat(row.hba1c)    || 0;
+  const bmi      = parseFloat(row.bmi)      || 0;
+  const age      = parseInt(row.age)        || 0;
+  const bp       = parseFloat(row.bp || row.bloodpressure) || 0;
+  const family   = parseInt(row.familyhistory) || 0;
+  const activity = (row.activity || 'active').toLowerCase();
+  const insulin  = parseInt(row.insulin)    || 0;
+  let score = 0; const factors = [];
+  if (hba1c >= 6.5)      { score += 35; factors.push({ label:`HbA1c ${hba1c}% — Diabetic range`, level:'high'}); }
+  else if (hba1c >= 5.7) { score += 18; factors.push({ label:`HbA1c ${hba1c}% — Pre-diabetic`,   level:'med' }); }
+  else if (hba1c > 0)    { factors.push({ label:`HbA1c ${hba1c}% — Normal`, level:'low' }); }
+  if (glucose >= 126)      { score += 30; factors.push({ label:`Glucose ${glucose} — Diabetic`,         level:'high'}); }
+  else if (glucose >= 100) { score += 15; factors.push({ label:`Glucose ${glucose} — Impaired fasting`, level:'med' }); }
+  else if (glucose > 0)   { factors.push({ label:`Glucose ${glucose} — Normal`, level:'low' }); }
+  if (bmi >= 30)      { score += 12; factors.push({ label:`BMI ${bmi} — Obese`,      level:'high'}); }
+  else if (bmi >= 25) { score += 6;  factors.push({ label:`BMI ${bmi} — Overweight`, level:'med' }); }
+  if (age >= 45) { score += 6; factors.push({ label:`Age ${age} — Elevated risk`, level:'med' }); }
+  if (family === 2)      { score += 10; factors.push({ label:'Family history — Both parents', level:'high'}); }
+  else if (family === 1) { score += 5;  factors.push({ label:'Family history — One parent',  level:'med' }); }
+  if (activity === 'sedentary')     { score += 6; factors.push({ label:'Sedentary lifestyle', level:'high'}); }
+  else if (activity === 'moderate') { score += 2; factors.push({ label:'Moderate activity',   level:'med' }); }
+  if (bp >= 140) { score += 5; factors.push({ label:`BP ${bp} mmHg — Hypertension`, level:'med' }); }
+  if (insulin === 2)      { score += 8; factors.push({ label:'Significant insulin resistance', level:'high'}); }
+  else if (insulin === 1) { score += 4; factors.push({ label:'Mild insulin resistance',        level:'med' }); }
+  score = Math.min(score, 100);
+  const hardDiabetic = hba1c >= 6.5 && glucose >= 126;
+  const hardNormal   = hba1c < 5.7 && glucose < 100 && hba1c > 0 && glucose > 0;
+  let verdict = (hardDiabetic || score >= 60) ? 'positive' : (hardNormal && score < 20) ? 'negative' : 'borderline';
+  return { score, verdict, factors };
+}
+
+let toastTimer;
+function showToast(msg, type='') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast show ' + type;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = 'toast'; }, 3200);
+}
+
+function switchTab(id, el) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active'); el.classList.add('active');
+  if (id === 'admin') loadAdminData();
+}
+
+async function checkHealth() {
+  try {
+    const r = await fetch('/health'); const d = await r.json();
+    const ok = d.supabase === 'connected';
+    document.getElementById('db-dot').className = 'db-dot' + (ok ? '' : ' err');
+    document.getElementById('db-status').textContent = ok ? 'Supabase connected' : 'DB error';
+  } catch {
+    document.getElementById('db-dot').className = 'db-dot err';
+    document.getElementById('db-status').textContent = 'API offline';
+  }
+}
+
+let lastRow = null;
+function predict() {
+  const row = {
+    age: document.getElementById('age').value,
+    bmi: document.getElementById('bmi').value,
+    glucose: document.getElementById('glucose').value,
+    hba1c: document.getElementById('hba1c').value,
+    bp: document.getElementById('bp').value,
+    familyhistory: document.getElementById('family').value,
+    activity: document.getElementById('activity').value,
+    insulin: document.getElementById('insulin').value,
+  };
+  if (!row.bmi || !row.glucose || !row.hba1c) { alert('Please fill in BMI, Blood Glucose, and HbA1c at minimum.'); return; }
+  const { score, verdict, factors } = scorePatient(row); lastRow = row;
+  const labels = {
+    positive:  ['Likely Diabetic',       '⚠️','Clinical markers are consistent with Type 2 Diabetes. Immediate medical consultation recommended.'],
+    negative:  ['Not Diabetic',          '✅','Current indicators appear within normal ranges. Continue healthy lifestyle and annual screening.'],
+    borderline:['Pre-Diabetic / At Risk','⚡','Some risk factors present. Lifestyle intervention and follow-up testing strongly advised.']
+  };
+  const [verd, icon, sub] = labels[verdict];
+  const el = document.getElementById('result');
+  el.className = `result show ${verdict}`;
+  document.getElementById('result-icon').textContent = icon;
+  document.getElementById('result-verdict').textContent = verd;
+  document.getElementById('result-sub').textContent = sub;
+  document.getElementById('risk-pct').textContent = `${score} / 100`;
+  const fill = document.getElementById('risk-fill');
+  fill.style.width = '0%'; setTimeout(() => { fill.style.width = `${score}%`; }, 80);
+  document.getElementById('factor-list').innerHTML = factors.map(f =>
+    `<div class="factor-item"><div class="factor-dot factor-${f.level}"></div><span>${f.label}</span></div>`
+  ).join('');
+  el.scrollIntoView({ behavior:'smooth', block:'nearest' });
+  const sb = document.getElementById('save-btn');
+  sb.disabled = false; sb.className = 'save-btn';
+  sb.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> Save to DB`;
+}
+
+async function saveToDB() {
+  if (!lastRow) return;
+  const payload = { age:parseInt(lastRow.age), bmi:parseFloat(lastRow.bmi), glucose:parseFloat(lastRow.glucose), hba1c:parseFloat(lastRow.hba1c), bp:parseInt(lastRow.bp)||120, familyhistory:parseInt(lastRow.familyhistory)||0, activity:lastRow.activity||'active', insulin:parseInt(lastRow.insulin)||0 };
+  const sb = document.getElementById('save-btn'); sb.disabled = true; sb.innerHTML = '⏳ Saving…';
+  try {
+    const r = await fetch('/patients',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    if (!r.ok) throw new Error(await r.text());
+    sb.className='save-btn saved'; sb.innerHTML='✅ Saved'; showToast('Patient saved to Supabase!','success');
+  } catch(e) { sb.disabled=false; sb.innerHTML='❌ Retry'; showToast('Save failed: '+e.message,'error'); }
+}
+
+let csvFile=null, allResults=[], currentFilter='all';
+function dzOver(e){e.preventDefault();document.getElementById('drop-zone').classList.add('dragover');}
+function dzLeave(){document.getElementById('drop-zone').classList.remove('dragover');}
+function dzDrop(e){e.preventDefault();dzLeave();const f=e.dataTransfer.files[0];if(f&&f.name.endsWith('.csv'))setCSV(f);}
+function onCsvSelect(e){const f=e.target.files[0];if(f)setCSV(f);}
+function setCSV(f){
+  csvFile=f;const fc=document.getElementById('file-chosen');
+  fc.textContent='📎 '+f.name;fc.style.display='inline-block';
+  document.getElementById('csv-btn').disabled=false;
+}
+function parseCSV(text){
+  const lines=text.trim().split(/\r?\n/);
+  const headers=lines[0].split(',').map(h=>h.trim().toLowerCase().replace(/\s+/g,''));
+  return lines.slice(1).filter(l=>l.trim()).map(line=>{
+    const vals=line.split(','),row={};
+    headers.forEach((h,i)=>{row[h]=(vals[i]||'').trim();}); return row;
+  });
+}
+function processCSV(){
+  if(!csvFile)return; const reader=new FileReader();
+  reader.onload=e=>{
+    const rows=parseCSV(e.target.result);
+    if(!rows.length){alert('CSV appears empty or malformed.');return;}
+    allResults=rows.map((row,i)=>({index:i+1,...row,...scorePatient(row)}));
+    const pos=allResults.filter(r=>r.verdict==='positive').length;
+    const brd=allResults.filter(r=>r.verdict==='borderline').length;
+    const neg=allResults.filter(r=>r.verdict==='negative').length;
+    const avg=Math.round(allResults.reduce((s,r)=>s+r.score,0)/allResults.length);
+    document.getElementById('s-total').textContent=allResults.length;
+    document.getElementById('s-pos').textContent=pos;
+    document.getElementById('s-brd').textContent=brd;
+    document.getElementById('s-neg').textContent=neg;
+    document.getElementById('s-avg').textContent=avg;
+    document.getElementById('summary-bar').style.display='';
+    document.getElementById('table-wrap').style.display='';
+    document.getElementById('csv-empty').style.display='none';
+    document.getElementById('tbl-title').textContent=`${allResults.length} Patients Analysed`;
+    currentFilter='all';
+    document.querySelectorAll('#tab-csv .filt').forEach(b=>b.classList.remove('active'));
+    document.querySelector('#tab-csv .filt').classList.add('active');
+    renderTable();
+  }; reader.readAsText(csvFile);
+}
+function setFilter(f,btn){currentFilter=f;document.querySelectorAll('#tab-csv .filt').forEach(b=>b.classList.remove('active'));btn.classList.add('active');renderTable();}
+function renderTable(){
+  const q=(document.getElementById('search-box').value||'').toLowerCase();
+  let data=allResults;
+  if(currentFilter!=='all')data=data.filter(r=>r.verdict===currentFilter);
+  if(q)data=data.filter(r=>JSON.stringify(r).toLowerCase().includes(q));
+  const vl={positive:['⚠️ Diabetic','pos'],negative:['✅ Normal','neg'],borderline:['⚡ Pre-Diabetic','brd']};
+  document.getElementById('tbl-body').innerHTML=data.map(r=>{
+    const[vlab,vcls]=vl[r.verdict];
+    return`<tr><td class="num">${r.index}</td><td class="num">${r.glucose||'—'}</td><td class="num">${r.hba1c||'—'}</td><td class="num">${r.bmi||'—'}</td><td class="num">${r.age||'—'}</td><td class="num">${r.bp||'—'}</td><td><div class="mini-bar"><div class="mini-track"><div class="mini-fill ${vcls}" style="width:${r.score}%"></div></div><span style="font-family:var(--mono);font-size:0.7rem;color:var(--text-muted)">${r.score}</span></div></td><td><span class="badge-diab ${vcls}">${vlab}</span></td></tr>`;
+  }).join('');
+}
+function exportCSV(){
+  const h=['Row','Age','BMI','Glucose','HbA1c','BP','RiskScore','Verdict'];
+  const vt={positive:'Likely Diabetic',negative:'Not Diabetic',borderline:'Pre-Diabetic'};
+  const rows=allResults.map(r=>[r.index,r.age||'',r.bmi||'',r.glucose||'',r.hba1c||'',r.bp||'',r.score,vt[r.verdict]].join(','));
+  const blob=new Blob([[h.join(','),...rows].join('\n')],{type:'text/csv'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='diabetic_results.csv';a.click();
+}
+
+let adminData=[], adminFilter='all';
+async function loadAdminData(){
+  document.getElementById('admin-tbl-body').innerHTML='<tr class="loading-row"><td colspan="13"><span class="spin">⟳</span> Fetching from Supabase…</td></tr>';
+  try{
+    const r=await fetch('/patients'); if(!r.ok)throw new Error('HTTP '+r.status);
+    const raw=await r.json(); adminData=raw.map(p=>({...p,...scorePatient(p)}));
+    const pos=adminData.filter(r=>r.verdict==='positive').length;
+    const brd=adminData.filter(r=>r.verdict==='borderline').length;
+    const neg=adminData.filter(r=>r.verdict==='negative').length;
+    const avg=adminData.length?Math.round(adminData.reduce((s,r)=>s+r.score,0)/adminData.length):0;
+    document.getElementById('as-total').textContent=adminData.length;
+    document.getElementById('as-pos').textContent=pos;
+    document.getElementById('as-brd').textContent=brd;
+    document.getElementById('as-neg').textContent=neg;
+    document.getElementById('as-avg').textContent=avg;
+    document.getElementById('admin-tbl-title').textContent=`${adminData.length} Patients — Live from Supabase`;
+    adminFilter='all'; document.querySelectorAll('#tab-admin .filt').forEach(b=>b.classList.remove('active'));
+    document.querySelector('#tab-admin .filt').classList.add('active'); renderAdminTable();
+  }catch(e){document.getElementById('admin-tbl-body').innerHTML=`<tr class="loading-row"><td colspan="13" style="color:var(--red)">Error: ${e.message}</td></tr>`;}
+}
+function setAdminFilter(f,btn){adminFilter=f;document.querySelectorAll('#tab-admin .filt').forEach(b=>b.classList.remove('active'));btn.classList.add('active');renderAdminTable();}
+function renderAdminTable(){
+  const q=(document.getElementById('admin-search').value||'').toLowerCase();
+  let data=adminData; if(adminFilter!=='all')data=data.filter(r=>r.verdict===adminFilter);
+  if(q)data=data.filter(r=>JSON.stringify(r).toLowerCase().includes(q));
+  const vl={positive:['⚠️ Diabetic','pos'],negative:['✅ Normal','neg'],borderline:['⚡ Pre-Diabetic','brd']};
+  const fam={0:'None',1:'One parent',2:'Both'};
+  document.getElementById('admin-tbl-body').innerHTML=data.length?data.map(r=>{
+    const[vlab,vcls]=vl[r.verdict];
+    const date=r.created_at?new Date(r.created_at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}):'—';
+    return`<tr><td class="num">${r.id}</td><td class="num">${r.age}</td><td class="num">${parseFloat(r.bmi).toFixed(1)}</td><td class="num">${parseFloat(r.glucose).toFixed(1)}</td><td class="num">${parseFloat(r.hba1c).toFixed(1)}</td><td class="num">${r.bp}</td><td style="color:var(--text-muted)">${fam[r.familyhistory]||r.familyhistory}</td><td style="color:var(--text-muted)">${r.activity}</td><td class="num">${r.insulin}</td><td><div class="mini-bar"><div class="mini-track"><div class="mini-fill ${vcls}" style="width:${r.score}%"></div></div><span style="font-family:var(--mono);font-size:0.7rem;color:var(--text-muted)">${r.score}</span></div></td><td><span class="badge-diab ${vcls}">${vlab}</span></td><td class="num" style="color:var(--text-dim);font-size:0.68rem">${date}</td><td><button class="del-btn" onclick="deletePatient(${r.id})">Delete</button></td></tr>`;
+  }).join(''):'<tr class="loading-row"><td colspan="13">No records match the filter.</td></tr>';
+}
+async function deletePatient(id){
+  if(!confirm(`Delete patient #${id}?`))return;
+  try{
+    const r=await fetch(`/patients/${id}`,{method:'DELETE'});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    showToast(`Patient #${id} deleted.`,'success'); await loadAdminData();
+  }catch(e){showToast('Delete failed: '+e.message,'error');}
+}
+function exportAdminCSV(){
+  const h=['ID','Age','BMI','Glucose','HbA1c','BP','FamilyHistory','Activity','Insulin','RiskScore','Prediction','CreatedAt'];
+  const vt={positive:'Likely Diabetic',negative:'Not Diabetic',borderline:'Pre-Diabetic'};
+  const rows=adminData.map(r=>[r.id,r.age,r.bmi,r.glucose,r.hba1c,r.bp,r.familyhistory,r.activity,r.insulin,r.score,vt[r.verdict],r.created_at||''].join(','));
+  const blob=new Blob([[h.join(','),...rows].join('\n')],{type:'text/csv'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='db_patients_predictions.csv';a.click();
+}
+</script>
+</body>
+</html>
